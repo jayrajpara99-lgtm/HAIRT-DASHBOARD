@@ -1,0 +1,1182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Harit Energy | Task Tracker</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: { sans: ['Plus Jakarta Sans', 'sans-serif'] },
+      colors: {
+        slate: {
+          950: '#FFFFFF', 900: '#F1F7F0', 800: '#FFFFFF', 700: '#D5E5D8',
+          600: '#B7CFBC', 500: '#7E9886', 400: '#587061', 300: '#2F4B3A',
+          200: '#1F382A', 100: '#12291B'
+        },
+        indigo: { 300: '#0E5A2B', 400: '#047A3C', 500: '#1C8E4C', 600: '#047A3C' },
+        violet: { 500: '#047A3C', 600: '#0A6232' }
+      }
+    }
+  }
+};
+</script>
+<style>
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.animate-fadeIn { animation: fadeIn .22s ease-out forwards; }
+@keyframes dod { 0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,.5); } 50% { box-shadow: 0 0 0 5px rgba(239,68,68,0); } }
+.dod { animation: dod 1.6s infinite; }
+input[type=date] { color-scheme: light; }
+.thin-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+.thin-scroll::-webkit-scrollbar-thumb { background: #B7CFBC; border-radius: 9999px; }
+.thin-scroll::-webkit-scrollbar-track { background: transparent; }
+</style>
+</head>
+<body class="bg-slate-900 bg-[radial-gradient(ellipse_at_top_right,#FFF4DC,transparent_45%)] text-slate-100 min-h-screen font-sans pb-12">
+
+<!-- Toast Notification -->
+<div id="toast" class="fixed top-5 right-5 z-[60] translate-x-[120%] transition-transform duration-300 bg-slate-800 border border-slate-700 shadow-2xl rounded-xl p-4 flex items-center gap-3 text-sm max-w-sm">
+  <div id="toastIcon" class="text-lg shrink-0"></div>
+  <div>
+    <p id="toastTitle" class="font-semibold text-slate-100"></p>
+    <p id="toastMessage" class="text-slate-400 text-xs"></p>
+  </div>
+</div>
+
+<!-- Custom Confirmation Modal -->
+<div id="confirmModal" class="hidden fixed inset-0 z-[70] bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+  <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-sm space-y-4 shadow-2xl animate-fadeIn">
+    <div class="flex items-start gap-3">
+      <div class="w-9 h-9 rounded-xl bg-red-500/10 text-red-700 flex items-center justify-center shrink-0">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+      </div>
+      <div>
+        <h3 id="confirmTitle" class="font-bold text-slate-100 text-sm">Confirm Action</h3>
+        <p id="confirmMessage" class="text-xs text-slate-400 mt-1"></p>
+      </div>
+    </div>
+    <div class="flex justify-end gap-2">
+      <button type="button" onclick="closeConfirmModal()" class="px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-700/70 hover:bg-slate-600/70 text-slate-200">Cancel</button>
+      <button type="button" id="confirmOkBtn" class="px-3.5 py-2 text-xs font-semibold rounded-xl bg-red-600 hover:bg-red-700 text-white">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- Import Modal -->
+<div id="importModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+  <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-lg space-y-3 shadow-2xl">
+    <h3 class="font-semibold text-slate-100">Import old tasks</h3>
+    <p class="text-xs text-slate-400">Paste your task JSON data below, or choose a backup file. Existing tasks are kept; nothing is overwritten.</p>
+    <textarea id="importText" rows="6" placeholder="Paste data here..." class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500"></textarea>
+    <input type="file" id="importFile" accept=".json,.txt" class="text-xs text-slate-400">
+    <div class="flex justify-end gap-2">
+      <button type="button" onclick="$('importModal').classList.add('hidden')" class="px-3 py-2 text-xs rounded-lg bg-slate-700 hover:bg-slate-600">Cancel</button>
+      <button type="button" onclick="importTasks()" class="px-3 py-2 text-xs rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium">Import</button>
+    </div>
+  </div>
+</div>
+
+<!-- Google Sheets Cloud Sync Modal -->
+<div id="syncModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+  <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-2xl space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto thin-scroll">
+    <div class="flex items-center justify-between pb-3 border-b border-slate-700">
+      <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="fa-solid fa-cloud-arrow-up text-indigo-400"></i> Google Sheets Live Sync</h3>
+      <button type="button" onclick="$('syncModal').classList.add('hidden')" class="text-slate-400 hover:text-slate-100 p-1"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <p class="text-xs text-slate-400">Connect a Google Apps Script Web App URL to sync tasks across desktop &amp; mobile and maintain a live table in Google Sheets.</p>
+    <div>
+      <label class="block text-xs font-semibold text-slate-300 mb-1">Apps Script Web App URL</label>
+      <div class="flex gap-2">
+        <input id="syncUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        <button type="button" onclick="saveSyncConfig()" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl">Save URL</button>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-900/80 border border-slate-700/70 p-3 rounded-xl">
+      <label class="flex items-center gap-2 text-xs font-medium text-slate-200 cursor-pointer">
+        <input type="checkbox" id="autoSyncToggle" onchange="saveSyncConfig()" class="w-4 h-4 accent-indigo-600 rounded">
+        Auto-push to Google Sheet whenever tasks change
+      </label>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="pullFromSheet()" class="px-3 py-1.5 bg-white hover:bg-slate-700/50 text-slate-200 border border-slate-600 text-xs font-semibold rounded-lg flex items-center gap-1.5"><i class="fa-solid fa-cloud-arrow-down text-indigo-400"></i> Pull from Sheet</button>
+        <button type="button" onclick="pushToSheet(false)" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5"><i class="fa-solid fa-cloud-arrow-up"></i> Push to Sheet</button>
+      </div>
+    </div>
+    <details class="bg-slate-900/60 border border-slate-700/60 rounded-xl p-3 text-xs">
+      <summary class="font-semibold text-indigo-400 cursor-pointer select-none">1-Minute Setup: Copy Google Apps Script code</summary>
+      <ol class="list-decimal pl-5 mt-2 space-y-1 text-slate-400">
+        <li>Open a new Google Sheet &rarr; click <b>Extensions &rarr; Apps Script</b>.</li>
+        <li>Paste the script below, click <b>Deploy &rarr; New deployment &rarr; Web app</b>.</li>
+        <li>Set <i>Execute as: Me</i> and <i>Who has access: Anyone</i>, then copy the Web App URL above.</li>
+      </ol>
+      <div class="relative mt-2">
+        <button type="button" onclick="copyAppsScript()" class="absolute top-2 right-2 px-2.5 py-1 bg-indigo-600 text-white text-[11px] font-medium rounded-md hover:bg-indigo-500"><i class="fa-regular fa-copy"></i> Copy Code</button>
+        <pre id="appsScriptCode" class="bg-white border border-slate-700 rounded-lg p-3 text-[11px] overflow-x-auto text-slate-200">function doGet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName('Tasks') || ss.insertSheet('Tasks');
+  const last = sh.getLastRow();
+  if (last &lt; 2) return ContentService.createTextOutput('[]').setMimeType(ContentService.MimeType.JSON);
+  const raw = sh.getRange(2, 10, last - 1, 1).getValues().flat().filter(Boolean);
+  const tasks = raw.map(r =&gt; JSON.parse(r));
+  return ContentService.createTextOutput(JSON.stringify(tasks)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  const tasks = JSON.parse(e.postData.contents);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName('Tasks') || ss.insertSheet('Tasks');
+  sh.clearContents();
+  sh.appendRow(['ID','Title','Category','Priority','Start Date','End Date','Progress','Subtasks','Latest Note','RawJSON']);
+  if (tasks.length) {
+    const rows = tasks.map(t =&gt; {
+      const done = (t.subtasks||[]).filter(s =&gt; s.completed).length;
+      const tot = (t.subtasks||[]).length;
+      let grandTotal = 0, hasRates = false;
+      const subs = (t.subtasks||[]).map(s =&gt; {
+        let amt = '';
+        if (s.rate !== undefined &amp;&amp; s.rate !== '' &amp;&amp; !isNaN(parseFloat(s.rate))) {
+          const r = parseFloat(s.rate);
+          const hasQ = s.qty !== undefined &amp;&amp; s.qty !== '' &amp;&amp; !isNaN(parseFloat(s.qty));
+          const q = hasQ ? parseFloat(s.qty) : 1;
+          const lineTot = q * r;
+          grandTotal += lineTot;
+          hasRates = true;
+          amt = hasQ ? (' (' + q + ' × ₹' + r + ' = ₹' + lineTot + ')') : (' (₹' + r + ')');
+        }
+        return (s.completed ? '☑ ' : '☐ ') + s.title + amt;
+      }).join('\n') + (hasRates ? ('\nTotal: ₹' + grandTotal) : '');
+      const note = (t.comments||[])[0] ? t.comments[0].text : '';
+      return [t.id, t.title, t.category, t.priority, t.startDate, t.endDate, tot ? done+'/'+tot : '-', subs, note, JSON.stringify(t)];
+    });
+    sh.getRange(2, 1, rows.length, 10).setValues(rows);
+  }
+  return ContentService.createTextOutput(JSON.stringify({ok:true, count:tasks.length})).setMimeType(ContentService.MimeType.JSON);
+}</pre>
+      </div>
+    </details>
+  </div>
+</div>
+
+<!-- Slide-Over Drawer for Create / Edit Task -->
+<div id="drawerBackdrop" onclick="closeDrawer()" class="hidden fixed inset-0 z-40 bg-black/35 backdrop-blur-[1px] transition-opacity"></div>
+<aside id="taskDrawer" class="fixed top-0 right-0 z-50 h-full w-full max-w-md bg-slate-800 border-l-4 border-amber-400 shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col">
+  <div class="px-6 py-4 border-b border-slate-700/70 flex items-center justify-between bg-slate-900/60 shrink-0">
+    <h2 id="formTitle" class="text-base font-bold text-slate-100 flex items-center gap-2"><i class="fa-solid fa-circle-plus text-indigo-400"></i> New Task</h2>
+    <div class="flex items-center gap-2">
+      <button id="deleteInEdit" type="button" onclick="deleteTask(editingId)" class="hidden text-xs px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-medium"><i class="fa-regular fa-trash-can mr-1"></i>Delete</button>
+      <button type="button" onclick="closeDrawer()" class="text-slate-400 hover:text-slate-100 w-8 h-8 rounded-lg hover:bg-slate-700/50 flex items-center justify-center" title="Close (Esc)"><i class="fa-solid fa-xmark text-base"></i></button>
+    </div>
+  </div>
+  <form id="taskForm" onsubmit="saveTask(event)" class="p-6 space-y-4 overflow-y-auto thin-scroll flex-1">
+    <div>
+      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Task title *</label>
+      <input id="parentTitle" required placeholder="e.g., SLDC Serial Number Approval - 66kV" class="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Priority</label>
+        <select id="taskPriority" class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option>Normal</option><option>Urgent</option><option>Very Urgent</option><option>Do or Die</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Category</label>
+        <select id="taskCategory" class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+      </div>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Start date</label>
+        <input type="date" id="startDate" class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">End date</label>
+        <input type="date" id="endDate" class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+      </div>
+    </div>
+    <div>
+      <div class="flex justify-between items-center mb-2">
+        <label class="text-xs font-semibold text-slate-400">Subtasks, Qty &amp; Rates</label>
+        <button type="button" onclick="addSubtaskRow()" class="text-xs font-semibold text-indigo-400 hover:text-indigo-300 flex items-center gap-1"><i class="fa-solid fa-plus"></i> Add subtask</button>
+      </div>
+      <div id="subtaskContainer" class="space-y-2 max-h-64 overflow-y-auto thin-scroll pr-1"></div>
+    </div>
+    <div class="pt-2 flex gap-2">
+      <button type="button" onclick="closeDrawer()" class="px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-700/50 text-xs font-semibold text-slate-300">Cancel</button>
+      <button id="submitBtn" type="submit" class="flex-1 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold py-2.5 rounded-xl shadow-lg shadow-indigo-600/25 flex items-center justify-center gap-2 text-sm">
+        <i class="fa-solid fa-floppy-disk"></i> <span id="submitText">Save task</span>
+      </button>
+    </div>
+  </form>
+</aside>
+
+<!-- Header -->
+<header class="border-b-4 border-amber-400 bg-white/95 shadow-sm backdrop-blur sticky top-0 z-30">
+  <div class="max-w-[1760px] mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap justify-between items-center gap-3">
+    <div class="flex items-center gap-4">
+      <img src="data:image/png;base64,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" alt="Harit Energy Consultancy LLP" class="h-11 w-auto">
+      <div class="hidden sm:block pl-4 border-l-2 border-amber-400">
+        <h1 class="text-base font-bold text-slate-100 leading-tight">Task Tracker</h1>
+        <p class="text-xs text-slate-400">Tasks, subtasks &amp; progress notes</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+      <button type="button" onclick="openDrawer(false)" class="px-3.5 py-2 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-bold rounded-xl shadow-md shadow-indigo-600/25 flex items-center gap-1.5" title="Shortcut: N">
+        <i class="fa-solid fa-plus"></i> New Task
+      </button>
+
+      <div class="hidden md:flex items-center gap-2 px-3 py-1.5 bg-slate-800/80 border border-slate-700/60 rounded-full text-xs font-medium text-slate-300">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span id="statsText">0 Total Tasks</span>
+      </div>
+
+      <button type="button" onclick="openSyncModal()" id="syncBtn" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-xs font-medium rounded-lg flex items-center gap-1.5">
+        <span id="syncDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+        <i class="fa-solid fa-cloud"></i> <span class="hidden sm:inline">Cloud Sync</span>
+      </button>
+
+      <button type="button" onclick="exportTasks()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-xs font-medium rounded-lg flex items-center gap-1.5" title="Download JSON backup">
+        <i class="fa-solid fa-download"></i> <span class="hidden sm:inline">Export</span>
+      </button>
+
+      <button type="button" onclick="$('importModal').classList.remove('hidden')" class="px-3 py-1.5 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-xs font-medium rounded-lg flex items-center gap-1.5" title="Import JSON backup">
+        <i class="fa-solid fa-upload"></i> <span class="hidden sm:inline">Import</span>
+      </button>
+
+      <button type="button" onclick="clearAllTasks()" class="px-3 py-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-700 border border-red-500/30 text-xs font-medium rounded-lg flex items-center gap-1.5" title="Delete all tasks">
+        <i class="fa-regular fa-trash-can"></i> <span class="hidden md:inline">Clear All</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-[1760px] mx-auto px-4 sm:px-6 mt-5">
+  <div class="grid grid-cols-1 lg:grid-cols-[280px_1fr] xl:grid-cols-[310px_1fr] gap-6 items-start">
+
+    <!-- Left Category-Wise Task Titles Sidebar -->
+    <aside class="bg-slate-800/75 border border-slate-700/60 rounded-2xl shadow-lg p-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] flex flex-col">
+      <div class="flex items-center justify-between gap-2 mb-3 pb-2.5 border-b border-slate-700/60 shrink-0">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm font-bold text-slate-100 flex items-center gap-1.5">
+            <i class="fa-solid fa-list-ul text-indigo-400"></i> Task Index
+          </h2>
+          <span id="sidebarCount" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-700">0</span>
+        </div>
+        <button type="button" onclick="toggleFocusMode()" id="focusModeBtn" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-all flex items-center gap-1" title="When ON, clicking a title shows only that task on the right">
+          <i class="fa-solid fa-crosshairs text-[10px]"></i> <span id="focusModeLabel">Focus: Off</span>
+        </button>
+      </div>
+
+      <!-- Overdue & Due Today Quick Filter Pills -->
+      <div class="grid grid-cols-2 gap-2 mb-3 shrink-0">
+        <button type="button" onclick="toggleDueFilter('overdue')" id="pillOverdue" class="px-2.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all bg-white border-slate-700 text-slate-300 hover:border-red-400">
+          <span class="flex items-center gap-1.5"><i class="fa-solid fa-circle-exclamation text-red-600 text-[11px]"></i> Overdue</span>
+          <span id="countOverdue" class="text-[11px] font-bold px-1.5 py-0.2 rounded bg-red-500/10 text-red-700">0</span>
+        </button>
+        <button type="button" onclick="toggleDueFilter('today')" id="pillToday" class="px-2.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all bg-white border-slate-700 text-slate-300 hover:border-amber-400">
+          <span class="flex items-center gap-1.5"><i class="fa-solid fa-clock text-amber-600 text-[11px]"></i> Today</span>
+          <span id="countToday" class="text-[11px] font-bold px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-700">0</span>
+        </button>
+      </div>
+
+      <!-- Category-wise Collapsible Task List -->
+      <div id="taskTitleList" class="space-y-2.5 overflow-y-auto thin-scroll pr-1 flex-1"></div>
+    </aside>
+
+    <!-- Right Main Task Workspace -->
+    <section class="min-w-0">
+      <!-- Category Tabs -->
+      <div id="catTabs" class="flex flex-wrap gap-2 mb-4"></div>
+
+      <!-- Toolbar: Status filter, View Mode (Expanded/Compact), Sort, Search -->
+      <div class="bg-slate-800/50 border border-slate-700/50 p-3 rounded-2xl mb-4 flex flex-wrap justify-between items-center gap-2.5">
+        <div class="inline-flex bg-slate-900 border border-slate-700 rounded-xl p-1">
+          <button type="button" onclick="setFilter('all')" id="filterAll" class="px-3 py-1.5 text-xs font-medium rounded-lg">All</button>
+          <button type="button" onclick="setFilter('active')" id="filterActive" class="px-3 py-1.5 text-xs font-medium rounded-lg">Active</button>
+          <button type="button" onclick="setFilter('completed')" id="filterCompleted" class="px-3 py-1.5 text-xs font-medium rounded-lg">Completed</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial justify-end">
+          <div class="inline-flex bg-slate-900 border border-slate-700 rounded-xl p-1" title="Switch card density">
+            <button type="button" onclick="setViewMode('expanded')" id="viewExpanded" class="px-2.5 py-1 text-xs font-medium rounded-lg flex items-center gap-1"><i class="fa-solid fa-expand text-[10px]"></i> Expanded</button>
+            <button type="button" onclick="setViewMode('compact')" id="viewCompact" class="px-2.5 py-1 text-xs font-medium rounded-lg flex items-center gap-1"><i class="fa-solid fa-compress text-[10px]"></i> Compact</button>
+          </div>
+
+          <select id="sortBy" onchange="renderTasks()" class="px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-medium">
+            <option value="new">Sort: Newest</option>
+            <option value="priority">Sort: Priority</option>
+            <option value="end">Sort: End date</option>
+          </select>
+
+          <div class="relative flex-1 sm:w-56">
+            <i class="fa-solid fa-magnifying-glass text-slate-500 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="searchQuery" oninput="renderTasks()" placeholder="Search tasks..." class="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-xl text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+        </div>
+      </div>
+
+      <!-- Active Banner for Focus Mode or Due Filter -->
+      <div id="activeBanner" class="hidden mb-4 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-300 flex items-center justify-between gap-3 text-xs">
+        <span id="activeBannerText" class="font-semibold text-amber-900"></span>
+        <button type="button" onclick="clearSpecialFilters()" class="px-2.5 py-1 rounded-lg bg-amber-400/30 hover:bg-amber-400/50 text-amber-950 font-bold shrink-0">Show All Tasks</button>
+      </div>
+
+      <!-- Task Cards -->
+      <div id="taskList" class="space-y-3.5"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const PRI = {
+  'Normal':      { rank: 0, cls: 'bg-blue-500/10 text-blue-700 border-blue-500/30', bar: 'border-l-blue-500', dot: 'bg-blue-500' },
+  'Urgent':      { rank: 1, cls: 'bg-amber-500/10 text-amber-700 border-amber-500/30', bar: 'border-l-amber-500', dot: 'bg-amber-500' },
+  'Very Urgent': { rank: 2, cls: 'bg-orange-500/15 text-orange-700 border-orange-500/40', bar: 'border-l-orange-500', dot: 'bg-orange-500' },
+  'Do or Die':   { rank: 3, cls: 'bg-red-600 text-white border-red-700 dod', bar: 'border-l-red-500', dot: 'bg-red-600 dod' }
+};
+const CTYPE = {
+  'Progress':  'bg-indigo-500/10 text-indigo-300 border-indigo-500/30',
+  'Important': 'bg-red-500/10 text-red-700 border-red-500/30',
+  'Note':      'bg-slate-600/30 text-slate-300 border-slate-500/30'
+};
+const OLD = { Low: 'Normal', Medium: 'Normal', High: 'Urgent' };
+const CATS = [
+  'Work', 'Payment Followup', 'Hi Tech Lab', 'Dispatch', 'Office Work',
+  'By Gediasir', 'Purchase Followup', 'Account Work', 'To JAY',
+  'Replacement Material OUT', 'Task Finished'
+];
+
+function normalize(x) {
+  if (OLD[x.priority]) x.priority = OLD[x.priority];
+  if (!PRI[x.priority]) x.priority = 'Normal';
+  x.subtasks = (x.subtasks || []).map(s => ({
+    ...s,
+    qty: s.qty !== undefined && s.qty !== null ? String(s.qty) : '',
+    rate: s.rate !== undefined && s.rate !== null ? String(s.rate) : ''
+  }));
+  x.comments = x.comments || [];
+  x.startDate = x.startDate || '';
+  x.endDate = x.endDate || '';
+  if (!CATS.includes(x.category)) x.category = 'Work';
+  return x;
+}
+
+function load() {
+  let t = [];
+  try { t = JSON.parse(localStorage.getItem('nexus_tasks')) || []; } catch (e) {}
+  return t.map(normalize);
+}
+
+let tasks = load(), currentCat = 'all', currentFilter = 'all', dueFilter = null;
+let editingId = null, openComments = {}, editingSub = null, editingRate = null;
+let activeTaskId = null, focusMode = false, viewMode = 'expanded', expandedCards = {}, collapsedCats = {};
+let lastRenderedList = [];
+let confirmCallback = null;
+
+const uid = p => p + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
+const $ = id => document.getElementById(id);
+
+/* ---------- Currency & Qty × Rate Helpers ---------- */
+function fmtINR(n) {
+  return Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+}
+
+function getSubTotal(s) {
+  if (!s || s.rate === undefined || s.rate === null || String(s.rate).trim() === '') return null;
+  const r = parseFloat(s.rate);
+  if (isNaN(r)) return null;
+  const q = parseFloat(s.qty) || 1;
+  return q * r;
+}
+
+function getTaskTotal(t) {
+  let sum = 0, count = 0;
+  (t.subtasks || []).forEach(s => {
+    const subTot = getSubTotal(s);
+    if (subTot !== null) {
+      sum += subTot;
+      count++;
+    }
+  });
+  return { sum, count };
+}
+
+function formatSubRateText(s) {
+  const tot = getSubTotal(s);
+  if (tot === null) return '';
+  const r = parseFloat(s.rate);
+  const qRaw = parseFloat(s.qty);
+  if (!isNaN(qRaw) && qRaw !== 1) {
+    return `${qRaw} × ₹${fmtINR(r)} = ₹${fmtINR(tot)}`;
+  }
+  return `₹${fmtINR(r)}`;
+}
+
+/* ---------- Clipboard Helper ---------- */
+function copyTextSafe(text) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+  } catch (e) {
+    if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+  }
+}
+
+/* ---------- Custom Confirm Modal ---------- */
+function showConfirm(title, message, onConfirm) {
+  $('confirmTitle').textContent = title;
+  $('confirmMessage').textContent = message;
+  confirmCallback = onConfirm;
+  $('confirmModal').classList.remove('hidden');
+}
+function closeConfirmModal() {
+  $('confirmModal').classList.add('hidden');
+  confirmCallback = null;
+}
+
+window.onload = () => {
+  $('taskCategory').innerHTML = CATS.map(c => `<option>${esc(c)}</option>`).join('');
+  $('confirmOkBtn').onclick = () => {
+    const cb = confirmCallback;
+    closeConfirmModal();
+    if (cb) cb();
+  };
+  addSubtaskRow();
+  loadSyncConfig();
+  updateFocusBtn();
+  setViewMode('expanded', false);
+  setFilter('all');
+};
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    closeDrawer();
+    closeConfirmModal();
+    $('importModal').classList.add('hidden');
+    $('syncModal').classList.add('hidden');
+  }
+  if ((e.key === 'n' || e.key === 'N') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+    e.preventDefault();
+    openDrawer(false);
+  }
+});
+
+function showToast(title, msg, err) {
+  const t = $('toast');
+  $('toastTitle').textContent = title;
+  $('toastMessage').textContent = msg;
+  $('toastIcon').innerHTML = err
+    ? '<i class="fa-solid fa-circle-exclamation text-red-700"></i>'
+    : '<i class="fa-solid fa-circle-check text-emerald-700"></i>';
+  t.classList.remove('translate-x-[120%]');
+  clearTimeout(showToast.t);
+  showToast.t = setTimeout(() => t.classList.add('translate-x-[120%]'), 3000);
+}
+
+function save() {
+  localStorage.setItem('nexus_tasks', JSON.stringify(tasks));
+  renderTasks();
+  if (localStorage.getItem('nexus_sync_auto') === '1' && localStorage.getItem('nexus_sync_url')) {
+    pushToSheet(true);
+  }
+}
+
+/* ---------- Slide-Over Drawer ---------- */
+function openDrawer(isEdit) {
+  if (!isEdit) resetForm();
+  $('drawerBackdrop').classList.remove('hidden');
+  $('taskDrawer').classList.remove('translate-x-full');
+  setTimeout(() => $('parentTitle').focus(), 120);
+}
+function closeDrawer() {
+  $('drawerBackdrop').classList.add('hidden');
+  $('taskDrawer').classList.add('translate-x-full');
+  resetForm();
+}
+
+function updateDrawerRowTotal(el) {
+  const row = el.closest('.sub-row');
+  if (!row) return;
+  const qty = row.querySelector('.subtask-qty').value.trim();
+  const rate = row.querySelector('.subtask-rate').value.trim();
+  const prev = row.querySelector('.subtask-line-total');
+  const tot = getSubTotal({ qty, rate });
+  if (tot !== null) {
+    prev.textContent = '= ₹' + fmtINR(tot);
+    prev.classList.remove('hidden');
+  } else {
+    prev.textContent = '';
+    prev.classList.add('hidden');
+  }
+}
+
+function addSubtaskRow(value = '', id = '', completed = false, qty = '', rate = '') {
+  const div = document.createElement('div');
+  div.className = 'sub-row animate-fadeIn space-y-1 bg-slate-900/60 p-2 rounded-xl border border-slate-700/50';
+  div.dataset.id = id;
+  div.dataset.done = completed ? '1' : '';
+  const tot = getSubTotal({ qty, rate });
+  div.innerHTML = `
+    <div class="flex items-center gap-1.5">
+      <input type="text" placeholder="Subtask objective..." value="${esc(value)}" class="subtask-input flex-1 min-w-0 px-3 py-1.5 bg-white border border-slate-700 rounded-lg text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+      <button type="button" onclick="removeSubtaskRow(this)" class="text-slate-500 hover:text-red-700 p-1.5 rounded-lg hover:bg-slate-700/50 shrink-0" title="Remove"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <input type="number" step="any" min="0" placeholder="Qty" value="${esc(qty)}" oninput="updateDrawerRowTotal(this)" class="subtask-qty w-20 px-2.5 py-1 bg-white border border-slate-700 rounded-lg text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+      <span class="text-[11px] text-slate-400">×</span>
+      <input type="number" step="any" min="0" placeholder="₹ Rate" value="${esc(rate)}" oninput="updateDrawerRowTotal(this)" class="subtask-rate w-28 px-2.5 py-1 bg-white border border-slate-700 rounded-lg text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+      <span class="subtask-line-total text-[11px] font-bold text-emerald-700 ml-auto ${tot !== null ? '' : 'hidden'}">${tot !== null ? '= ₹' + fmtINR(tot) : ''}</span>
+    </div>`;
+  $('subtaskContainer').appendChild(div);
+}
+
+function removeSubtaskRow(btn) {
+  const c = $('subtaskContainer'), row = btn.closest('.sub-row');
+  if (c.children.length > 1) row.remove();
+  else {
+    row.querySelector('.subtask-input').value = '';
+    row.querySelector('.subtask-qty').value = '';
+    row.querySelector('.subtask-rate').value = '';
+    updateDrawerRowTotal(row.querySelector('.subtask-rate'));
+  }
+}
+
+function resetForm() {
+  editingId = null;
+  $('taskForm').reset();
+  if (currentCat !== 'all') $('taskCategory').value = currentCat;
+  $('subtaskContainer').innerHTML = '';
+  addSubtaskRow();
+  $('formTitle').innerHTML = '<i class="fa-solid fa-circle-plus text-indigo-400"></i> New Task';
+  $('submitText').textContent = 'Save task';
+  $('deleteInEdit').classList.add('hidden');
+}
+
+function editTask(id) {
+  const t = tasks.find(x => x.id === id);
+  if (!t) return;
+  editingId = id;
+  $('parentTitle').value = t.title;
+  $('taskPriority').value = t.priority;
+  $('taskCategory').value = t.category || 'Work';
+  $('startDate').value = t.startDate;
+  $('endDate').value = t.endDate;
+  $('subtaskContainer').innerHTML = '';
+  if (t.subtasks.length) {
+    t.subtasks.forEach(s => addSubtaskRow(s.title, s.id, s.completed, s.qty || '', s.rate || ''));
+  } else {
+    addSubtaskRow();
+  }
+  $('formTitle').innerHTML = '<i class="fa-solid fa-pen-to-square text-amber-700"></i> Edit Task';
+  $('submitText').textContent = 'Update task';
+  $('deleteInEdit').classList.remove('hidden');
+  openDrawer(true);
+}
+
+function saveTask(e) {
+  e.preventDefault();
+  const title = $('parentTitle').value.trim();
+  if (!title) return showToast('Missing title', 'Enter a task title.', true);
+  const start = $('startDate').value, end = $('endDate').value;
+  if (start && end && end < start) return showToast('Check dates', 'End date is before the start date.', true);
+  const subs = [];
+  document.querySelectorAll('.sub-row').forEach(r => {
+    const v = r.querySelector('.subtask-input').value.trim();
+    const qty = r.querySelector('.subtask-qty').value.trim();
+    const rate = r.querySelector('.subtask-rate').value.trim();
+    if (v) subs.push({ id: r.dataset.id || uid('sub'), title: v, completed: !!r.dataset.done, qty, rate });
+  });
+  const data = { title, priority: $('taskPriority').value, category: $('taskCategory').value, startDate: start, endDate: end, subtasks: subs };
+  if (editingId) {
+    Object.assign(tasks.find(x => x.id === editingId), data);
+    showToast('Updated', 'Task changes saved.');
+  } else {
+    const newId = uid('task');
+    tasks.unshift({ id: newId, createdAt: Date.now(), comments: [], ...data });
+    expandedCards[newId] = true;
+    showToast('Created', 'Task saved with ' + subs.length + ' subtask(s).');
+  }
+  closeDrawer();
+  save();
+}
+
+/* ---------- Task & Subtask Actions ---------- */
+function toggleSubtask(tid, sid) {
+  const s = tasks.find(t => t.id === tid)?.subtasks.find(s => s.id === sid);
+  if (s) { s.completed = !s.completed; save(); }
+}
+
+function startSubEdit(tid, sid) {
+  editingRate = null;
+  editingSub = tid + '|' + sid;
+  renderTasks();
+  const i = $('se_' + sid);
+  if (i) { i.focus(); i.select(); }
+}
+
+function finishSubEdit(tid, sid, commit) {
+  if (commit) {
+    const v = $('se_' + sid).value.trim();
+    const qv = $('seq_' + sid) ? $('seq_' + sid).value.trim() : '';
+    const rv = $('ser_' + sid) ? $('ser_' + sid).value.trim() : '';
+    const s = tasks.find(t => t.id === tid)?.subtasks.find(s => s.id === sid);
+    if (s) {
+      if (v) s.title = v;
+      s.qty = qv;
+      s.rate = rv;
+    }
+  }
+  editingSub = null;
+  save();
+}
+
+function startRateEdit(tid, sid) {
+  editingSub = null;
+  editingRate = tid + '|' + sid;
+  renderTasks();
+  const i = $('re_' + sid);
+  if (i) { i.focus(); i.select(); }
+}
+
+function updateRatePreview(sid) {
+  const p = $('rep_' + sid);
+  if (!p) return;
+  const qv = $('req_' + sid)?.value.trim() || '';
+  const rv = $('re_' + sid)?.value.trim() || '';
+  const tot = getSubTotal({ qty: qv, rate: rv });
+  p.textContent = tot !== null ? '= ₹' + fmtINR(tot) : '';
+}
+
+function finishRateEdit(tid, sid, commit) {
+  if (commit) {
+    const qv = $('req_' + sid) ? $('req_' + sid).value.trim() : '';
+    const rv = $('re_' + sid) ? $('re_' + sid).value.trim() : '';
+    const s = tasks.find(t => t.id === tid)?.subtasks.find(s => s.id === sid);
+    if (s) { s.qty = qv; s.rate = rv; }
+  }
+  editingRate = null;
+  save();
+}
+
+function deleteSub(tid, sid) {
+  const t = tasks.find(t => t.id === tid);
+  if (!t) return;
+  t.subtasks = t.subtasks.filter(s => s.id !== sid);
+  save();
+}
+
+function quickAddSub(tid) {
+  const i = $('qa_' + tid), q = $('qaq_' + tid), r = $('qar_' + tid);
+  const v = i.value.trim();
+  const qty = q ? q.value.trim() : '';
+  const rate = r ? r.value.trim() : '';
+  if (!v) return;
+  tasks.find(t => t.id === tid).subtasks.push({ id: uid('sub'), title: v, completed: false, qty, rate });
+  expandedCards[tid] = true;
+  save();
+  const n = $('qa_' + tid);
+  if (n) n.focus();
+}
+
+function toggleComments(tid) { openComments[tid] = !openComments[tid]; renderTasks(); }
+
+function addComment(tid) {
+  const box = $('ct_' + tid), v = box.value.trim();
+  if (!v) return;
+  tasks.find(t => t.id === tid).comments.unshift({ id: uid('c'), text: v, type: $('cty_' + tid).value, at: Date.now() });
+  openComments[tid] = true;
+  save();
+}
+
+function deleteComment(tid, cid) {
+  const t = tasks.find(t => t.id === tid);
+  if (!t) return;
+  t.comments = t.comments.filter(c => c.id !== cid);
+  save();
+}
+
+function deleteTask(id) {
+  showConfirm('Delete Task', 'Delete this task and all its subtasks and comments?', () => {
+    tasks = tasks.filter(t => t.id !== id);
+    if (activeTaskId === id) activeTaskId = null;
+    if (editingId === id) closeDrawer();
+    save();
+    showToast('Deleted', 'Task removed.');
+  });
+}
+
+function clearAllTasks() {
+  if (!tasks.length) return showToast('Nothing to clear', 'No tasks yet.');
+  showConfirm('Clear All Tasks', 'Delete ALL tasks permanently?', () => {
+    tasks = [];
+    activeTaskId = null;
+    closeDrawer();
+    save();
+    showToast('Cleared', 'All tasks removed.');
+  });
+}
+
+/* ---------- WhatsApp Share ---------- */
+function shareWhatsApp(id) {
+  const t = tasks.find(x => x.id === id);
+  if (!t) return;
+  const total = t.subtasks.length, done = t.subtasks.filter(s => s.completed).length;
+  const pct = total ? Math.round(done / total * 100) : 0;
+  const pending = t.subtasks.filter(s => !s.completed);
+  const taskTot = getTaskTotal(t);
+  let lines = [
+    `*Harit Energy — Task Update*`,
+    `*Task:* ${t.title}`,
+    `*Category:* ${t.category} | *Priority:* ${t.priority}`
+  ];
+  if (t.startDate || t.endDate) lines.push(`*Timeline:* ${t.startDate ? fmtD(t.startDate) : '—'} → ${t.endDate ? fmtD(t.endDate) : '—'}`);
+  if (total) lines.push(`*Progress:* ${done}/${total} (${pct}%)`);
+  if (taskTot.count > 0) lines.push(`*Grand Total:* ₹${fmtINR(taskTot.sum)}`);
+  if (pending.length) {
+    lines.push(`*Pending Subtasks:*`);
+    pending.forEach(s => {
+      const amt = formatSubRateText(s);
+      lines.push(`• ${s.title}${amt ? ` (${amt})` : ''}`);
+    });
+  } else if (total) {
+    lines.push(`✅ *All subtasks completed*`);
+  }
+  if (t.comments.length) {
+    lines.push(`*Latest Update (${t.comments[0].type}):* ${t.comments[0].text}`);
+  }
+  const msg = lines.join('\n');
+  copyTextSafe(msg);
+  showToast('Ready for WhatsApp', 'Summary copied to clipboard.');
+  window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+}
+
+/* ---------- Google Sheets Cloud Sync ---------- */
+function openSyncModal() {
+  loadSyncConfig();
+  $('syncModal').classList.remove('hidden');
+}
+function loadSyncConfig() {
+  const url = localStorage.getItem('nexus_sync_url') || '';
+  const auto = localStorage.getItem('nexus_sync_auto') === '1';
+  $('syncUrlInput').value = url;
+  $('autoSyncToggle').checked = auto;
+  $('syncDot').className = 'w-2 h-2 rounded-full ' + (url ? 'bg-emerald-500' : 'bg-slate-400');
+}
+function saveSyncConfig() {
+  const url = $('syncUrlInput').value.trim();
+  localStorage.setItem('nexus_sync_url', url);
+  localStorage.setItem('nexus_sync_auto', $('autoSyncToggle').checked ? '1' : '0');
+  loadSyncConfig();
+  showToast('Sync settings saved', url ? 'Google Sheet endpoint configured.' : 'Sync URL cleared.');
+}
+function copyAppsScript() {
+  copyTextSafe($('appsScriptCode').textContent);
+  showToast('Copied', 'Apps Script code copied to clipboard.');
+}
+async function pushToSheet(silent) {
+  const url = localStorage.getItem('nexus_sync_url');
+  if (!url) return !silent && showToast('No Sync URL', 'Paste your Apps Script URL first.', true);
+  $('syncDot').className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
+  try {
+    await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(tasks) });
+    $('syncDot').className = 'w-2 h-2 rounded-full bg-emerald-500';
+    if (!silent) showToast('Pushed to Sheet', `${tasks.length} task(s) sent to Google Sheets.`);
+  } catch (e) {
+    $('syncDot').className = 'w-2 h-2 rounded-full bg-red-500';
+    if (!silent) showToast('Sync error', 'Could not reach Google Sheet URL.', true);
+  }
+}
+async function pullFromSheet() {
+  const url = localStorage.getItem('nexus_sync_url');
+  if (!url) return showToast('No Sync URL', 'Paste your Apps Script URL first.', true);
+  $('syncDot').className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
+  try {
+    const res = await fetch(url);
+    const arr = await res.json();
+    if (!Array.isArray(arr)) throw new Error('Invalid JSON');
+    tasks = arr.map(normalize);
+    localStorage.setItem('nexus_tasks', JSON.stringify(tasks));
+    renderTasks();
+    $('syncDot').className = 'w-2 h-2 rounded-full bg-emerald-500';
+    $('syncModal').classList.add('hidden');
+    showToast('Pulled from Sheet', `Loaded ${tasks.length} task(s) from Google Sheets.`);
+  } catch (e) {
+    $('syncDot').className = 'w-2 h-2 rounded-full bg-red-500';
+    showToast('Pull failed', 'Ensure your Apps Script Web App is deployed as "Anyone".', true);
+  }
+}
+
+/* ---------- Export / Import ---------- */
+function exportTasks() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(tasks, null, 1)], { type: 'application/json' }));
+  a.download = 'harit-tasks-backup.json';
+  a.click();
+}
+function importTasks() {
+  const run = txt => {
+    try {
+      let arr = JSON.parse(txt);
+      if (!Array.isArray(arr)) throw new Error('Not array');
+      const have = new Set(tasks.map(t => t.id));
+      let n = 0;
+      arr.forEach(x => {
+        if (x && x.title && !have.has(x.id)) {
+          if (!x.id) x.id = uid('task');
+          tasks.push(normalize(x));
+          n++;
+        }
+      });
+      save();
+      $('importModal').classList.add('hidden');
+      $('importText').value = '';
+      showToast('Imported', n + ' task(s) added.');
+    } catch (e) {
+      showToast('Import failed', 'That data is not valid task data.', true);
+    }
+  };
+  const f = $('importFile').files[0];
+  if (f) {
+    const r = new FileReader();
+    r.onload = () => run(r.result);
+    r.readAsText(f);
+  } else {
+    run($('importText').value.trim());
+  }
+}
+
+/* ---------- Filters, View Modes & Sidebar ---------- */
+function setCat(c) { currentCat = c; renderTasks(); }
+function renderTabs() {
+  const mk = (id, label) => {
+    const n = id === 'all' ? tasks.length : tasks.filter(t => t.category === id).length;
+    const on = currentCat === id;
+    return `<button type="button" onclick="setCat('${esc(id)}')" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all ${on ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20' : 'bg-white text-slate-300 border-slate-700 hover:border-indigo-500 hover:text-slate-100'}">${esc(label)} <span class="ml-1 text-xs font-bold px-1.5 py-0.5 rounded-md ${on ? 'bg-white/25' : 'bg-amber-100 text-amber-700'}">${n}</span></button>`;
+  };
+  $('catTabs').innerHTML = mk('all', 'All') + CATS.map(c => mk(c, c)).join('');
+}
+
+function setFilter(f) {
+  currentFilter = f;
+  ['all', 'active', 'completed'].forEach(k => {
+    $('filter' + k[0].toUpperCase() + k.slice(1)).className = 'px-3 py-1.5 text-xs font-medium rounded-lg transition-all ' + (k === f ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-100');
+  });
+  renderTasks();
+}
+
+function setViewMode(mode, rerender = true) {
+  viewMode = mode;
+  expandedCards = {};
+  $('viewExpanded').className = 'px-2.5 py-1 text-xs font-medium rounded-lg flex items-center gap-1 transition-all ' + (mode === 'expanded' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-100');
+  $('viewCompact').className = 'px-2.5 py-1 text-xs font-medium rounded-lg flex items-center gap-1 transition-all ' + (mode === 'compact' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-100');
+  if (rerender) renderTasks();
+}
+
+function toggleCardExpand(id) {
+  const currentlyOpen = viewMode === 'expanded' ? expandedCards[id] !== false : !!expandedCards[id];
+  expandedCards[id] = !currentlyOpen;
+  renderTasks();
+}
+
+function toggleDueFilter(type) {
+  dueFilter = (dueFilter === type) ? null : type;
+  renderTasks();
+}
+
+function toggleFocusMode() {
+  focusMode = !focusMode;
+  if (!focusMode) activeTaskId = null;
+  updateFocusBtn();
+  renderTasks();
+}
+
+function updateFocusBtn() {
+  const btn = $('focusModeBtn');
+  $('focusModeLabel').textContent = focusMode ? 'Focus: On' : 'Focus: Off';
+  btn.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-all flex items-center gap-1 ' +
+    (focusMode ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-white text-slate-300 border-slate-700 hover:border-indigo-500');
+}
+
+function clearSpecialFilters() {
+  dueFilter = null;
+  activeTaskId = null;
+  renderTasks();
+}
+
+function toggleCatCollapse(cat) {
+  collapsedCats[cat] = !collapsedCats[cat];
+  renderTitleSidebar(lastRenderedList);
+}
+
+function focusTask(id) {
+  activeTaskId = id;
+  if (focusMode) {
+    expandedCards[id] = true;
+    renderTasks();
+    return;
+  }
+  renderTitleSidebar(lastRenderedList);
+  const el = $('card_' + id);
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.add('ring-2', 'ring-amber-400');
+  clearTimeout(focusTask.t);
+  focusTask.t = setTimeout(() => el.classList.remove('ring-2', 'ring-amber-400'), 1600);
+}
+
+/* ---------- Date & Status Helpers ---------- */
+const fmtD = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const fmtT = ts => new Date(ts).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const today = () => {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+};
+const isDone = t => t.subtasks.length > 0 && t.subtasks.every(s => s.completed);
+
+function getDueDiff(t) {
+  if (!t.endDate || isDone(t)) return null;
+  return Math.round((new Date(t.endDate + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 864e5);
+}
+
+function dateChip(t) {
+  if (!t.startDate && !t.endDate) return '';
+  let extra = '', col = 'text-slate-300 border-slate-600/40 bg-slate-700/40';
+  const diff = getDueDiff(t);
+  if (diff !== null) {
+    if (diff < 0) { extra = ` · ${-diff}d overdue`; col = 'text-red-700 border-red-500/40 bg-red-500/10'; }
+    else if (diff === 0) { extra = ' · due today'; col = 'text-amber-700 border-amber-500/40 bg-amber-500/10'; }
+    else if (diff <= 3) { extra = ` · ${diff}d left`; col = 'text-amber-700 border-amber-500/40 bg-amber-500/10'; }
+    else extra = ` · ${diff}d left`;
+  }
+  const range = (t.startDate ? fmtD(t.startDate) : '—') + ' → ' + (t.endDate ? fmtD(t.endDate) : '—');
+  return `<span class="text-[11px] px-2 py-0.5 rounded-md border ${col}"><i class="fa-regular fa-calendar mr-1"></i>${range}${extra}</span>`;
+}
+
+/* ---------- Sidebar Rendering ---------- */
+function updateDuePills() {
+  let overdue = 0, dueToday = 0;
+  tasks.forEach(t => {
+    const d = getDueDiff(t);
+    if (d !== null) {
+      if (d < 0) overdue++;
+      else if (d === 0) dueToday++;
+    }
+  });
+  $('countOverdue').textContent = overdue;
+  $('countToday').textContent = dueToday;
+  $('pillOverdue').className = 'px-2.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all ' +
+    (dueFilter === 'overdue' ? 'bg-red-50 border-red-500 text-red-800 ring-1 ring-red-400' : 'bg-white border-slate-700 text-slate-300 hover:border-red-400');
+  $('pillToday').className = 'px-2.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all ' +
+    (dueFilter === 'today' ? 'bg-amber-50 border-amber-500 text-amber-900 ring-1 ring-amber-400' : 'bg-white border-slate-700 text-slate-300 hover:border-amber-400');
+}
+
+function renderTitleSidebar(list) {
+  $('sidebarCount').textContent = list.length;
+  const wrap = $('taskTitleList');
+  if (!list.length) {
+    wrap.innerHTML = `<p class="text-xs text-slate-500 italic py-6 text-center">No matching tasks</p>`;
+    return;
+  }
+  const catsToShow = CATS.filter(c => list.some(t => (t.category || 'Work') === c));
+  wrap.innerHTML = catsToShow.map(cat => {
+    const items = list.filter(t => (t.category || 'Work') === cat);
+    const collapsed = !!collapsedCats[cat];
+    const rows = collapsed ? '' : items.map(t => {
+      const done = isDone(t), total = t.subtasks.length, c = t.subtasks.filter(s => s.completed).length;
+      const p = PRI[t.priority], active = activeTaskId === t.id;
+      const badge = done
+        ? `<i class="fa-solid fa-circle-check text-emerald-600 text-[11px] shrink-0"></i>`
+        : (total ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-700 shrink-0">${c}/${total}</span>` : '');
+      return `<li>
+        <button type="button" onclick="focusTask('${t.id}')" title="${esc(t.title)} (${t.priority})" class="w-full text-left px-2.5 py-1.5 rounded-lg flex items-center gap-2 text-xs transition-all border ${active ? 'bg-indigo-600/12 border-indigo-500/50 text-indigo-300 font-semibold' : 'border-transparent hover:bg-slate-900 hover:border-slate-700/70 text-slate-200'}">
+          <span class="w-2 h-2 rounded-full shrink-0 ${p.dot}"></span>
+          <span class="truncate flex-1 ${done ? 'line-through text-slate-500' : ''}">${esc(t.title)}</span>
+          ${badge}
+        </button>
+      </li>`;
+    }).join('');
+    return `<div>
+      <button type="button" onclick="toggleCatCollapse('${esc(cat)}')" class="w-full flex items-center justify-between px-2.5 py-1.5 mb-1 rounded-lg bg-slate-900/90 hover:bg-slate-900 border border-slate-700/70 transition-colors">
+        <span class="text-[11px] font-bold uppercase tracking-wide text-indigo-400 flex items-center gap-1.5">
+          <i class="fa-solid fa-chevron-${collapsed ? 'right' : 'down'} text-[9px] w-2.5"></i>${esc(cat)}
+        </span>
+        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white text-slate-300 border border-slate-700">${items.length}</span>
+      </button>
+      ${collapsed ? '' : `<ul class="space-y-0.5 pl-0.5">${rows}</ul>`}
+    </div>`;
+  }).join('');
+}
+
+/* ---------- Main Task List Rendering ---------- */
+function renderTasks() {
+  const q = $('searchQuery').value.toLowerCase(), sort = $('sortBy').value;
+  $('statsText').textContent = `${tasks.length} Total Task${tasks.length === 1 ? '' : 's'}`;
+  renderTabs();
+  updateDuePills();
+
+  let list = tasks.filter(t => {
+    if (currentCat !== 'all' && t.category !== currentCat) return false;
+    if (dueFilter === 'overdue') { const d = getDueDiff(t); if (d === null || d >= 0) return false; }
+    if (dueFilter === 'today') { const d = getDueDiff(t); if (d !== 0) return false; }
+    const hit = t.title.toLowerCase().includes(q) || (t.category || '').toLowerCase().includes(q) ||
+      t.subtasks.some(s => s.title.toLowerCase().includes(q)) || t.comments.some(c => c.text.toLowerCase().includes(q));
+    if (!hit) return false;
+    if (currentFilter === 'active') return !isDone(t);
+    if (currentFilter === 'completed') return isDone(t);
+    return true;
+  });
+
+  if (sort === 'priority') list = [...list].sort((a, b) => PRI[b.priority].rank - PRI[a.priority].rank);
+  if (sort === 'end') list = [...list].sort((a, b) => (a.endDate || '9999') < (b.endDate || '9999') ? -1 : 1);
+
+  lastRenderedList = list;
+  renderTitleSidebar(list);
+
+  let displayList = list;
+  const banner = $('activeBanner');
+  if (focusMode && activeTaskId && list.some(t => t.id === activeTaskId)) {
+    displayList = list.filter(t => t.id === activeTaskId);
+    banner.classList.remove('hidden');
+    $('activeBannerText').innerHTML = `<i class="fa-solid fa-crosshairs mr-1.5"></i>Focus Mode: Showing "${esc(displayList[0].title)}"`;
+  } else if (dueFilter) {
+    banner.classList.remove('hidden');
+    $('activeBannerText').innerHTML = `<i class="fa-solid fa-filter mr-1.5"></i>Showing ${dueFilter === 'overdue' ? 'Overdue' : 'Due Today'} tasks (${list.length})`;
+  } else {
+    banner.classList.add('hidden');
+  }
+
+  const box = $('taskList');
+  if (!displayList.length) {
+    box.innerHTML = `<div class="text-center py-16 bg-slate-800/30 border border-slate-700/40 rounded-2xl">
+      <div class="w-14 h-14 bg-slate-800 text-slate-500 rounded-full flex items-center justify-center mx-auto mb-3 text-xl border border-slate-700"><i class="fa-solid fa-folder-open"></i></div>
+      <h3 class="text-slate-300 font-semibold mb-1">No tasks found</h3>
+      <p class="text-slate-500 text-xs mb-3">Click "+ New Task" at the top, or clear active filters.</p>
+      <button type="button" onclick="openDrawer(false)" class="px-3.5 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-500"><i class="fa-solid fa-plus mr-1"></i> Create Task</button>
+    </div>`;
+    return;
+  }
+  box.innerHTML = displayList.map(taskCard).join('');
+}
+
+function taskCard(t) {
+  const total = t.subtasks.length, done = t.subtasks.filter(s => s.completed).length;
+  const pct = total ? Math.round(done / total * 100) : 0, p = PRI[t.priority];
+  const open = !!openComments[t.id];
+  const isCardExpanded = viewMode === 'expanded' ? expandedCards[t.id] !== false : !!expandedCards[t.id];
+  const taskTot = getTaskTotal(t);
+  const totalPill = taskTot.count > 0
+    ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-800 border border-emerald-500/35">Total: ₹${fmtINR(taskTot.sum)}</span>`
+    : '';
+
+  let h = `<div id="card_${t.id}" class="scroll-mt-24 ${isCardExpanded ? 'p-5' : 'px-4 py-3'} border border-slate-700/60 border-l-4 ${p.bar} rounded-2xl bg-slate-800/75 shadow-sm hover:shadow-md animate-fadeIn transition-all">
+  <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 ${isCardExpanded ? 'mb-3 pb-3 border-b border-slate-700/50' : ''}">
+    <div onclick="toggleCardExpand('${t.id}')" class="flex items-center gap-2 flex-wrap cursor-pointer flex-1 min-w-0 select-none">
+      <i class="fa-solid fa-chevron-${isCardExpanded ? 'down' : 'right'} text-slate-400 text-xs w-3 shrink-0"></i>
+      <h3 class="font-semibold text-slate-100 ${isCardExpanded ? 'text-base' : 'text-sm'} ${isDone(t) ? 'line-through text-slate-400' : ''}">${esc(t.title)}</h3>
+      <span class="text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-md border ${p.cls}">${t.priority}</span>
+      <span class="text-[10px] px-2 py-0.5 rounded-md bg-slate-700/60 text-slate-300 border border-slate-600/40"><i class="fa-solid fa-tag text-[9px] mr-1"></i>${esc(t.category || 'Work')}</span>
+      ${dateChip(t)}
+      ${totalPill}
+      ${!isCardExpanded && total ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">${done}/${total} (${pct}%)</span>` : ''}
+      ${!isCardExpanded && t.comments.length ? `<span class="text-[11px] text-slate-400"><i class="fa-regular fa-comment-dots mr-0.5"></i>${t.comments.length}</span>` : ''}
+    </div>
+    <div class="flex items-center gap-1 self-end sm:self-auto shrink-0">
+      <button type="button" onclick="shareWhatsApp('${t.id}')" class="text-xs text-emerald-700 hover:bg-emerald-500/15 px-2.5 py-1.5 rounded-lg border border-transparent hover:border-emerald-500/30 font-medium flex items-center gap-1" title="Share summary on WhatsApp">
+        <i class="fa-brands fa-whatsapp text-sm"></i><span class="hidden md:inline">Share</span>
+      </button>
+      <button type="button" onclick="editTask('${t.id}')" class="text-xs text-slate-400 hover:text-amber-700 px-2.5 py-1.5 rounded-lg hover:bg-slate-700/50 font-medium" title="Edit task">
+        <i class="fa-solid fa-pen"></i> Edit
+      </button>
+    </div>
+  </div>`;
+
+  if (!isCardExpanded) return h + `</div>`;
+
+  if (total) h += `<div class="mb-3">
+    <div class="flex justify-between text-xs text-slate-400 mb-1"><span>Progress (${done}/${total} subtasks)</span><span class="font-semibold text-indigo-400">${pct}%</span></div>
+    <div class="w-full bg-slate-900 rounded-full h-2 overflow-hidden border border-slate-700/60"><div class="bg-gradient-to-r from-indigo-500 to-amber-400 h-full rounded-full transition-all" style="width:${pct}%"></div></div></div>`;
+
+  h += `<ul class="space-y-1.5 bg-slate-900/50 p-3 rounded-xl border border-slate-700/40">`;
+  t.subtasks.forEach(s => {
+    const editing = editingSub === t.id + '|' + s.id;
+    const rateEditing = editingRate === t.id + '|' + s.id;
+    const subTot = getSubTotal(s);
+    const qRaw = parseFloat(s.qty);
+    const showQty = !isNaN(qRaw) && qRaw !== 1;
+    const rateBadgeInner = subTot !== null
+      ? (showQty
+          ? `<span class="text-slate-500 font-medium">${qRaw} × ₹${fmtINR(parseFloat(s.rate))} =</span> <span class="font-bold text-emerald-800">₹${fmtINR(subTot)}</span>`
+          : `<span class="font-bold text-emerald-800">₹${fmtINR(parseFloat(s.rate))}</span>`)
+      : '';
+
+    const rateControl = rateEditing
+      ? `<span class="inline-flex items-center gap-1 flex-wrap shrink-0">
+          <input id="req_${s.id}" type="number" step="any" min="0" value="${esc(s.qty || '')}" placeholder="Qty" oninput="updateRatePreview('${s.id}')" onkeydown="if(event.key==='Enter'){event.preventDefault();finishRateEdit('${t.id}','${s.id}',true)}if(event.key==='Escape')finishRateEdit('${t.id}','${s.id}',false)" class="w-16 px-2 py-0.5 bg-white border border-indigo-500 rounded-md text-xs focus:outline-none">
+          <span class="text-[11px] text-slate-400">×</span>
+          <input id="re_${s.id}" type="number" step="any" min="0" value="${esc(s.rate || '')}" placeholder="₹ Rate" oninput="updateRatePreview('${s.id}')" onkeydown="if(event.key==='Enter'){event.preventDefault();finishRateEdit('${t.id}','${s.id}',true)}if(event.key==='Escape')finishRateEdit('${t.id}','${s.id}',false)" class="w-24 px-2 py-0.5 bg-white border border-indigo-500 rounded-md text-xs focus:outline-none">
+          <span id="rep_${s.id}" class="text-[11px] font-bold text-emerald-700">${subTot !== null ? '= ₹' + fmtINR(subTot) : ''}</span>
+          <button type="button" onclick="finishRateEdit('${t.id}','${s.id}',true)" class="text-emerald-700 p-1 hover:bg-slate-700/50 rounded" title="Save qty &amp; rate"><i class="fa-solid fa-check text-xs"></i></button>
+          <button type="button" onclick="finishRateEdit('${t.id}','${s.id}',false)" class="text-slate-400 p-1 hover:bg-slate-700/50 rounded" title="Cancel"><i class="fa-solid fa-xmark text-xs"></i></button>
+        </span>`
+      : (subTot !== null
+          ? `<button type="button" onclick="startRateEdit('${t.id}','${s.id}')" class="text-[11px] px-2 py-0.5 rounded-md bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 transition-colors shrink-0" title="Click to edit qty &amp; rate">${rateBadgeInner}</button>`
+          : `<button type="button" onclick="startRateEdit('${t.id}','${s.id}')" class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300/80 transition-colors shrink-0" title="Add qty &amp; rate to subtask">+ Add rate</button>`);
+
+    h += `<li class="flex items-center gap-2 text-sm flex-wrap sm:flex-nowrap">` + (editing
+      ? `<input id="se_${s.id}" value="${esc(s.title)}" onkeydown="if(event.key==='Enter')finishSubEdit('${t.id}','${s.id}',true);if(event.key==='Escape')finishSubEdit('${t.id}','${s.id}',false)" class="flex-1 min-w-[140px] px-2 py-1 bg-white border border-indigo-500 rounded-md text-xs focus:outline-none">
+         <input id="seq_${s.id}" type="number" step="any" min="0" value="${esc(s.qty || '')}" placeholder="Qty" onkeydown="if(event.key==='Enter')finishSubEdit('${t.id}','${s.id}',true);if(event.key==='Escape')finishSubEdit('${t.id}','${s.id}',false)" class="w-16 px-2 py-1 bg-white border border-indigo-500 rounded-md text-xs focus:outline-none">
+         <input id="ser_${s.id}" type="number" step="any" min="0" value="${esc(s.rate || '')}" placeholder="₹ Rate" onkeydown="if(event.key==='Enter')finishSubEdit('${t.id}','${s.id}',true);if(event.key==='Escape')finishSubEdit('${t.id}','${s.id}',false)" class="w-24 px-2 py-1 bg-white border border-indigo-500 rounded-md text-xs focus:outline-none">
+         <button type="button" onclick="finishSubEdit('${t.id}','${s.id}',true)" class="text-emerald-700 p-1.5 hover:bg-slate-700/50 rounded" title="Save"><i class="fa-solid fa-check"></i></button>
+         <button type="button" onclick="finishSubEdit('${t.id}','${s.id}',false)" class="text-slate-400 p-1.5 hover:bg-slate-700/50 rounded" title="Cancel"><i class="fa-solid fa-xmark"></i></button>`
+      : `<label class="flex items-center gap-2.5 cursor-pointer flex-1 py-0.5 min-w-[140px]">
+          <input type="checkbox" ${s.completed ? 'checked' : ''} onclick="toggleSubtask('${t.id}','${s.id}')" class="w-4 h-4 rounded cursor-pointer accent-indigo-600">
+          <span class="${s.completed ? 'line-through text-slate-500' : 'text-slate-200'} text-xs sm:text-sm">${esc(s.title)}</span>
+        </label>
+        ${rateControl}
+        <span class="text-[10px] px-1.5 py-0.5 rounded shrink-0 ${s.completed ? 'bg-emerald-500/10 text-emerald-700 border border-emerald-500/20' : 'bg-slate-800 text-slate-400 border border-slate-700'}">${s.completed ? 'Completed' : 'Pending'}</span>
+        <button type="button" onclick="startSubEdit('${t.id}','${s.id}')" class="text-slate-500 hover:text-amber-700 p-1.5 hover:bg-slate-700/50 rounded shrink-0" title="Edit subtask"><i class="fa-solid fa-pen text-[11px]"></i></button>
+        <button type="button" onclick="deleteSub('${t.id}','${s.id}')" class="text-slate-500 hover:text-red-700 p-1.5 hover:bg-slate-700/50 rounded shrink-0" title="Delete subtask"><i class="fa-solid fa-xmark"></i></button>`) + `</li>`;
+  });
+
+  h += `<li class="flex items-center gap-2 pt-2 mt-1 border-t border-slate-700/40 flex-wrap sm:flex-nowrap">
+      <input id="qa_${t.id}" onkeydown="if(event.key==='Enter'){event.preventDefault();quickAddSub('${t.id}')}" placeholder="Add a subtask and press Enter..." class="flex-1 min-w-[140px] px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+      <input id="qaq_${t.id}" type="number" step="any" min="0" onkeydown="if(event.key==='Enter'){event.preventDefault();quickAddSub('${t.id}')}" placeholder="Qty" class="w-16 px-2 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+      <input id="qar_${t.id}" type="number" step="any" min="0" onkeydown="if(event.key==='Enter'){event.preventDefault();quickAddSub('${t.id}')}" placeholder="₹ Rate" class="w-24 px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+      <button type="button" onclick="quickAddSub('${t.id}')" class="text-indigo-400 hover:text-indigo-300 p-1.5 shrink-0" title="Add subtask"><i class="fa-solid fa-plus"></i></button>
+    </li></ul>`;
+
+  h += `<button type="button" onclick="toggleComments('${t.id}')" class="mt-3 text-xs font-medium text-slate-400 hover:text-slate-100 flex items-center gap-1.5">
+      <i class="fa-regular fa-comment-dots"></i> Comments (${t.comments.length}) <i class="fa-solid fa-chevron-${open ? 'up' : 'down'} text-[9px]"></i></button>`;
+  if (open) {
+    h += `<div class="mt-3 space-y-3">
+      <div class="flex flex-col sm:flex-row gap-2">
+        <select id="cty_${t.id}" class="px-2 py-2 bg-slate-900 border border-slate-700 rounded-lg text-xs sm:w-32"><option>Progress</option><option>Important</option><option>Note</option></select>
+        <textarea id="ct_${t.id}" rows="2" placeholder="Write a progress update, important note..." class="flex-1 px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-xs placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"></textarea>
+        <button type="button" onclick="addComment('${t.id}')" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium rounded-lg">Post</button>
+      </div>`;
+    if (!t.comments.length) h += `<p class="text-xs text-slate-500 italic">No comments yet.</p>`;
+    t.comments.forEach(c => {
+      h += `<div class="bg-slate-900/60 border border-slate-700/40 rounded-xl p-3">
+        <div class="flex items-center justify-between mb-1">
+          <div class="flex items-center gap-2"><span class="text-[10px] font-semibold px-2 py-0.5 rounded-md border ${CTYPE[c.type] || CTYPE.Note}">${esc(c.type)}</span><span class="text-[11px] text-slate-500">${fmtT(c.at)}</span></div>
+          <button type="button" onclick="deleteComment('${t.id}','${c.id}')" class="text-slate-500 hover:text-red-700 text-xs p-1" title="Delete comment"><i class="fa-solid fa-trash-can"></i></button>
+        </div>
+        <p class="text-xs text-slate-200 whitespace-pre-wrap">${esc(c.text)}</p></div>`;
+    });
+    h += `</div>`;
+  }
+  return h + `</div>`;
+}
+</script>
+</body>
+</html>
